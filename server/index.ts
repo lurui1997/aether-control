@@ -1,0 +1,170 @@
+import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { streamSSE } from 'hono/streaming';
+import fs from 'node:fs';
+import path from 'node:path';
+import { store } from './store';
+
+const app = new Hono();
+
+app.use('/api/*', cors());
+
+// Health & full snapshot
+app.get('/api/health', (c) =>
+  c.json({ ok: true, service: 'aether-control', version: '1.0.0', timestamp: new Date().toISOString() })
+);
+
+app.get('/api/state', (c) => c.json(store.getState()));
+
+// Real-time Server-Sent Events stream
+app.get('/api/stream', (c) => {
+  return streamSSE(c, async (stream) => {
+    await stream.writeSSE({
+      event: 'state:snapshot',
+      data: JSON.stringify(store.getState()),
+    });
+
+    const unsubscribe = store.subscribe((payload) => {
+      void stream.writeSSE({
+        event: payload.type,
+        data: JSON.stringify(payload.data),
+      });
+    });
+
+    // Keepalive comment every 15s
+    const keepalive = setInterval(() => {
+      void stream.writeSSE({ event: 'ping', data: String(Date.now()) });
+    }, 15_000);
+
+    await new Promise<void>((resolve) => {
+      stream.onAbort(() => {
+        clearInterval(keepalive);
+        unsubscribe();
+        resolve();
+      });
+    });
+  });
+});
+
+// Agents API
+app.post('/api/agents', async (c) => {
+  const body = await c.req.json();
+  if (!body.name || !body.role || !body.adapter) {
+    return c.json({ error: 'name, role, and adapter are required' }, 400);
+  }
+  const agent = store.createAgent({
+    name: String(body.name),
+    callsign: String(body.callsign || body.name.slice(0, 3).toUpperCase() + '-0' + (store.getState().agents.length + 1)),
+    role: String(body.role),
+    department: body.department || 'Engineering',
+    managerId: body.managerId ?? null,
+    adapter: body.adapter,
+    model: String(body.model || 'claude-4.5-sonnet'),
+    monthlyBudgetUsd: Number(body.monthlyBudgetUsd || 150),
+    systemPrompt: String(body.systemPrompt || 'Execute assigned tasks autonomously and report verified results.'),
+    tools: Array.isArray(body.tools) ? body.tools : undefined,
+    mcpServers: Array.isArray(body.mcpServers) ? body.mcpServers : undefined,
+    webhookUrl: body.webhookUrl ? String(body.webhookUrl) : undefined,
+  });
+  return c.json(agent, 201);
+});
+
+app.patch('/api/agents/:id', async (c) => {
+  const body = await c.req.json();
+  const updated = store.updateAgent(c.req.param('id'), body);
+  if (!updated) return c.json({ error: 'Agent not found' }, 404);
+  return c.json(updated);
+});
+
+app.post('/api/agents/:id/wake', (c) => {
+  const updated = store.wakeAgent(c.req.param('id'));
+  if (!updated) return c.json({ error: 'Agent not found' }, 404);
+  return c.json(updated);
+});
+
+// Tasks API
+app.post('/api/tasks', async (c) => {
+  const body = await c.req.json();
+  if (!body.title || !body.assigneeId) {
+    return c.json({ error: 'title and assigneeId are required' }, 400);
+  }
+  const task = store.createTask({
+    title: String(body.title),
+    description: String(body.description || ''),
+    priority: body.priority || 'medium',
+    assigneeId: String(body.assigneeId),
+    goalId: body.goalId ? String(body.goalId) : undefined,
+    tags: Array.isArray(body.tags) ? body.tags : undefined,
+    estimatedCostUsd: body.estimatedCostUsd ? Number(body.estimatedCostUsd) : undefined,
+  });
+  return c.json(task, 201);
+});
+
+app.patch('/api/tasks/:id', async (c) => {
+  const body = await c.req.json();
+  const updated = store.updateTask(c.req.param('id'), body);
+  if (!updated) return c.json({ error: 'Task not found' }, 404);
+  return c.json(updated);
+});
+
+app.post('/api/tasks/:id/run', async (c) => {
+  const run = await store.dispatchTaskRun(c.req.param('id'));
+  if (!run) {
+    return c.json(
+      { error: 'Unable to dispatch run (task not found or agent throttled by budget circuit breaker)' },
+      409
+    );
+  }
+  return c.json(run, 202);
+});
+
+// Time-travel fork from any span
+app.post('/api/runs/:id/fork', async (c) => {
+  const runId = c.req.param('id');
+  const body = await c.req.json().catch(() => ({}));
+  const existing = store.getState().runs.find((r) => r.id === runId);
+  if (!existing) return c.json({ error: 'Run not found' }, 404);
+
+  const forked = await store.dispatchTaskRun(existing.taskId, {
+    forkFromRunId: existing.id,
+    forkFromSpanId: body.spanId ? String(body.spanId) : existing.spans[1]?.id,
+    overrideInput: body.overrideInput ? String(body.overrideInput) : undefined,
+  });
+  if (!forked) return c.json({ error: 'Could not fork run' }, 409);
+  return c.json(forked, 202);
+});
+
+// Governance approvals
+app.post('/api/approvals/:id/resolve', async (c) => {
+  const body = await c.req.json();
+  const decision = body.decision === 'rejected' ? 'rejected' : 'approved';
+  const resolved = store.resolveApproval(c.req.param('id'), decision, body.note);
+  if (!resolved) return c.json({ error: 'Approval not found or already resolved' }, 404);
+  return c.json(resolved);
+});
+
+// Settings & reset
+app.patch('/api/settings', async (c) => {
+  const body = await c.req.json();
+  return c.json(store.updateSettings(body));
+});
+
+app.post('/api/reset', (c) => {
+  return c.json(store.resetState());
+});
+
+// Serve static production build if dist/ exists
+const distDir = path.resolve(process.cwd(), 'dist');
+if (fs.existsSync(distDir)) {
+  app.use('/*', serveStatic({ root: './dist' }));
+  app.get('*', (c) => {
+    const html = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8');
+    return c.html(html);
+  });
+}
+
+const port = Number(process.env.PORT || 3140);
+console.log(`✦ Aether Control Plane API listening on http://localhost:${port}`);
+serve({ fetch: app.fetch, port });
