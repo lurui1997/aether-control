@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AetherState, Agent, Task } from '@shared/types';
+import { browserEngine } from './localEngine';
 
 export interface ActivePulse {
   edgeId: string;
@@ -9,71 +10,104 @@ export interface ActivePulse {
   ts: number;
 }
 
+let isStaticRuntime = import.meta.env.VITE_STATIC_MODE === 'true';
+
 export function useAetherStore() {
   const [state, setState] = useState<AetherState | null>(null);
   const [connected, setConnected] = useState(false);
   const [activePulses, setActivePulses] = useState<ActivePulse[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchState = useCallback(async () => {
-    try {
-      const res = await fetch('/api/state');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as AetherState;
-      setState(data);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to connect to Aether API');
-    }
+  const pushPulse = useCallback((pulse: Omit<ActivePulse, 'ts'>) => {
+    const item: ActivePulse = { ...pulse, ts: Date.now() };
+    setActivePulses((prev) => [...prev.slice(-6), item]);
+    window.setTimeout(() => {
+      setActivePulses((prev) => prev.filter((p) => p.ts !== item.ts));
+    }, 2800);
   }, []);
 
   useEffect(() => {
-    void fetchState();
-    const es = new EventSource('/api/stream');
+    let cancelled = false;
+    let cleanup: (() => void) | null = null;
 
-    es.onopen = () => setConnected(true);
-    es.onerror = () => setConnected(false);
-
-    es.addEventListener('state:snapshot', (ev) => {
-      setState(JSON.parse((ev as MessageEvent).data) as AetherState);
+    const startBrowserMode = () => {
+      isStaticRuntime = true;
+      setError(null);
       setConnected(true);
-    });
+      cleanup = browserEngine.subscribe(
+        (next) => {
+          if (!cancelled) setState(next);
+        },
+        (pulse) => {
+          if (!cancelled) pushPulse(pulse);
+        }
+      );
+    };
 
-    es.addEventListener('state:patch', (ev) => {
-      setState(JSON.parse((ev as MessageEvent).data) as AetherState);
-    });
-
-    es.addEventListener('heartbeat', (ev) => {
-      const { agentId, timestamp } = JSON.parse((ev as MessageEvent).data) as {
-        agentId: string;
-        timestamp: string;
+    if (isStaticRuntime) {
+      startBrowserMode();
+      return () => {
+        cancelled = true;
+        cleanup?.();
       };
-      setState((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          agents: prev.agents.map((a) =>
-            a.id === agentId ? { ...a, lastHeartbeatAt: timestamp } : a
-          ),
-        };
-      });
-    });
+    }
 
-    es.addEventListener('topology:pulse', (ev) => {
-      const pulse = JSON.parse((ev as MessageEvent).data) as Omit<ActivePulse, 'ts'>;
-      const item: ActivePulse = { ...pulse, ts: Date.now() };
-      setActivePulses((prev) => [...prev.slice(-6), item]);
-      setTimeout(() => {
-        setActivePulses((prev) => prev.filter((p) => p.ts !== item.ts));
-      }, 2800);
-    });
+    const startServerMode = async () => {
+      try {
+        const res = await fetch('/api/state');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as AetherState;
+        if (cancelled) return;
+        setState(data);
+        setError(null);
+
+        const es = new EventSource('/api/stream');
+        es.onopen = () => setConnected(true);
+        es.onerror = () => setConnected(false);
+
+        es.addEventListener('state:snapshot', (ev) => {
+          setState(JSON.parse((ev as MessageEvent).data) as AetherState);
+          setConnected(true);
+        });
+        es.addEventListener('state:patch', (ev) => {
+          setState(JSON.parse((ev as MessageEvent).data) as AetherState);
+        });
+        es.addEventListener('heartbeat', (ev) => {
+          const { agentId, timestamp } = JSON.parse((ev as MessageEvent).data) as {
+            agentId: string;
+            timestamp: string;
+          };
+          setState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  agents: prev.agents.map((a) =>
+                    a.id === agentId ? { ...a, lastHeartbeatAt: timestamp } : a
+                  ),
+                }
+              : prev
+          );
+        });
+        es.addEventListener('topology:pulse', (ev) => {
+          pushPulse(JSON.parse((ev as MessageEvent).data) as Omit<ActivePulse, 'ts'>);
+        });
+
+        cleanup = () => es.close();
+      } catch {
+        // Automatically fall back to built-in Browser Control Plane Engine on static hosts (e.g. GitHub Pages)
+        if (!cancelled) startBrowserMode();
+      }
+    };
+
+    void startServerMode();
 
     return () => {
-      es.close();
+      cancelled = true;
+      cleanup?.();
     };
-  }, [fetchState]);
+  }, [pushPulse]);
 
-  return { state, connected, activePulses, error, refresh: fetchState };
+  return { state, connected, activePulses, error };
 }
 
 export const api = {
@@ -89,6 +123,7 @@ export const api = {
     systemPrompt: string;
     webhookUrl?: string;
   }) {
+    if (isStaticRuntime) return browserEngine.createAgent(payload);
     const res = await fetch('/api/agents', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -99,6 +134,7 @@ export const api = {
   },
 
   async updateAgent(id: string, patch: Partial<Agent>) {
+    if (isStaticRuntime) return browserEngine.updateAgent(id, patch);
     const res = await fetch(`/api/agents/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -109,6 +145,7 @@ export const api = {
   },
 
   async wakeAgent(id: string) {
+    if (isStaticRuntime) return browserEngine.wakeAgent(id);
     const res = await fetch(`/api/agents/${id}/wake`, { method: 'POST' });
     if (!res.ok) throw new Error('Failed to wake agent');
     return res.json();
@@ -122,6 +159,7 @@ export const api = {
     goalId?: string;
     tags?: string[];
   }) {
+    if (isStaticRuntime) return browserEngine.createTask(payload);
     const res = await fetch('/api/tasks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -132,6 +170,7 @@ export const api = {
   },
 
   async updateTask(id: string, patch: Partial<Task>) {
+    if (isStaticRuntime) return browserEngine.updateTask(id, patch);
     const res = await fetch(`/api/tasks/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -142,6 +181,7 @@ export const api = {
   },
 
   async dispatchTaskRun(id: string) {
+    if (isStaticRuntime) return browserEngine.dispatchTaskRun(id);
     const res = await fetch(`/api/tasks/${id}/run`, { method: 'POST' });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -151,6 +191,7 @@ export const api = {
   },
 
   async forkRun(runId: string, spanId: string, overrideInput?: string) {
+    if (isStaticRuntime) return browserEngine.forkRun(runId, spanId, overrideInput);
     const res = await fetch(`/api/runs/${runId}/fork`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -161,6 +202,7 @@ export const api = {
   },
 
   async resolveApproval(id: string, decision: 'approved' | 'rejected', note?: string) {
+    if (isStaticRuntime) return browserEngine.resolveApproval(id, decision, note);
     const res = await fetch(`/api/approvals/${id}/resolve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -171,6 +213,7 @@ export const api = {
   },
 
   async updateSettings(patch: Record<string, unknown>) {
+    if (isStaticRuntime) return browserEngine.updateSettings(patch);
     const res = await fetch('/api/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -181,6 +224,7 @@ export const api = {
   },
 
   async resetDemo() {
+    if (isStaticRuntime) return browserEngine.resetDemo();
     const res = await fetch('/api/reset', { method: 'POST' });
     if (!res.ok) throw new Error('Failed to reset state');
     return res.json();

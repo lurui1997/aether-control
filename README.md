@@ -1,5 +1,7 @@
 # Aether — The Control Plane for Autonomous Agent Organizations
 
+**Live Demo (GitHub Pages)**: https://lurui1997.github.io/aether-control/
+
 **Unifying org governance, live agent topology, parallel worktree Kanban, OpenTelemetry span waterfalls, time-travel replay, and budget circuit-breakers in one refined workspace.**
 
 > **中文简介**：**Aether** 是一个开源多 Agent 控制平面（Multi-Agent Control Plane）。基于对 GitHub 头部 11 个多 Agent 平台（Dify、Paperclip、DeerFlow、Ruflo、MetaGPT、AutoGen、CrewAI、LangGraph、Codewhale、Langfuse、Vibe Kanban）的深度调研，融合各自最强的架构抽象，打造兼具瑞士编辑级视觉美学与真实全栈执行能力的多 Agent 管理平台。

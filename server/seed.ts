@@ -754,8 +754,12 @@ export function createSeedState(): AetherState {
       budgetAlertThresholdPct: 80,
       autoCircuitBreaker: true,
       simulationPulseEnabled: true,
-      openaiBaseUrl: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
-      openaiApiKeyConfigured: Boolean(process.env.OPENAI_API_KEY),
+      openaiBaseUrl:
+        (typeof process !== 'undefined' && process.env?.OPENAI_BASE_URL) ||
+        'https://api.openai.com/v1',
+      openaiApiKeyConfigured: Boolean(
+        typeof process !== 'undefined' && process.env?.OPENAI_API_KEY
+      ),
       defaultModel: 'gpt-5.1',
     },
   };
