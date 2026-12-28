@@ -232,7 +232,9 @@ export const api = {
 };
 
 export function formatRelativeTime(iso: string): string {
-  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  const at = new Date(iso).getTime();
+  if (!Number.isFinite(at)) return 'unknown';
+  const diffSec = Math.max(0, Math.floor((Date.now() - at) / 1000));
   if (diffSec < 10) return 'just now';
   if (diffSec < 60) return `${diffSec}s ago`;
   const mins = Math.floor(diffSec / 60);
