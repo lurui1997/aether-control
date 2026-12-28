@@ -54,6 +54,10 @@ app.post('/api/agents', async (c) => {
   if (!body.name || !body.role || !body.adapter) {
     return c.json({ error: 'name, role, and adapter are required' }, 400);
   }
+  const monthlyBudgetUsd = Number(body.monthlyBudgetUsd || 150);
+  if (!Number.isFinite(monthlyBudgetUsd) || monthlyBudgetUsd < 0) {
+    return c.json({ error: 'monthlyBudgetUsd must be a finite non-negative number' }, 400);
+  }
   const agent = store.createAgent({
     name: String(body.name),
     callsign: String(body.callsign || body.name.slice(0, 3).toUpperCase() + '-0' + (store.getState().agents.length + 1)),
@@ -62,7 +66,7 @@ app.post('/api/agents', async (c) => {
     managerId: body.managerId ?? null,
     adapter: body.adapter,
     model: String(body.model || 'claude-4.5-sonnet'),
-    monthlyBudgetUsd: Number(body.monthlyBudgetUsd || 150),
+    monthlyBudgetUsd,
     systemPrompt: String(body.systemPrompt || 'Execute assigned tasks autonomously and report verified results.'),
     tools: Array.isArray(body.tools) ? body.tools : undefined,
     mcpServers: Array.isArray(body.mcpServers) ? body.mcpServers : undefined,
