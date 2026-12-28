@@ -152,6 +152,20 @@ app.post('/api/approvals/:id/resolve', async (c) => {
 // Settings & reset
 app.patch('/api/settings', async (c) => {
   const body = await c.req.json();
+  if (body.monthlyOrgBudgetUsd !== undefined) {
+    const budget = Number(body.monthlyOrgBudgetUsd);
+    if (!Number.isFinite(budget) || budget < 0) {
+      return c.json({ error: 'monthlyOrgBudgetUsd must be a finite non-negative number' }, 400);
+    }
+    body.monthlyOrgBudgetUsd = budget;
+  }
+  if (body.budgetAlertThresholdPct !== undefined) {
+    const threshold = Number(body.budgetAlertThresholdPct);
+    if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) {
+      return c.json({ error: 'budgetAlertThresholdPct must be between 0 and 100' }, 400);
+    }
+    body.budgetAlertThresholdPct = threshold;
+  }
   return c.json(store.updateSettings(body));
 });
 
