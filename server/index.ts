@@ -97,6 +97,18 @@ app.post('/api/tasks', async (c) => {
   if (!body.title || !body.assigneeId) {
     return c.json({ error: 'title and assigneeId are required' }, 400);
   }
+  let estimatedCostUsd: number | undefined;
+  if (body.estimatedCostUsd !== undefined && body.estimatedCostUsd !== null) {
+    estimatedCostUsd = Number(body.estimatedCostUsd);
+    if (
+      (typeof body.estimatedCostUsd !== 'number' &&
+        (typeof body.estimatedCostUsd !== 'string' || body.estimatedCostUsd.trim() === '')) ||
+      !Number.isFinite(estimatedCostUsd) ||
+      estimatedCostUsd < 0
+    ) {
+      return c.json({ error: 'estimatedCostUsd must be a finite non-negative number' }, 400);
+    }
+  }
   const task = store.createTask({
     title: String(body.title),
     description: String(body.description || ''),
@@ -104,7 +116,7 @@ app.post('/api/tasks', async (c) => {
     assigneeId: String(body.assigneeId),
     goalId: body.goalId ? String(body.goalId) : undefined,
     tags: Array.isArray(body.tags) ? body.tags : undefined,
-    estimatedCostUsd: body.estimatedCostUsd ? Number(body.estimatedCostUsd) : undefined,
+    estimatedCostUsd,
   });
   return c.json(task, 201);
 });
