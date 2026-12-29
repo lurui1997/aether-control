@@ -146,7 +146,10 @@ app.post('/api/runs/:id/fork', async (c) => {
 // Governance approvals
 app.post('/api/approvals/:id/resolve', async (c) => {
   const body = await c.req.json();
-  const decision = body.decision === 'rejected' ? 'rejected' : 'approved';
+  const decision = body?.decision;
+  if (decision !== 'approved' && decision !== 'rejected') {
+    return c.json({ error: 'decision must be approved or rejected' }, 400);
+  }
   const resolved = store.resolveApproval(c.req.param('id'), decision, body.note);
   if (!resolved) return c.json({ error: 'Approval not found or already resolved' }, 404);
   return c.json(resolved);
