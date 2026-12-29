@@ -80,6 +80,17 @@ app.post('/api/agents', async (c) => {
 
 app.patch('/api/agents/:id', async (c) => {
   const body = await c.req.json();
+  if (body && body.monthlyBudgetUsd !== undefined) {
+    const raw = body.monthlyBudgetUsd;
+    const budget =
+      typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '')
+        ? Number(raw)
+        : NaN;
+    if (!Number.isFinite(budget) || budget < 0) {
+      return c.json({ error: 'monthlyBudgetUsd must be a finite non-negative number' }, 400);
+    }
+    body.monthlyBudgetUsd = budget;
+  }
   const updated = store.updateAgent(c.req.param('id'), body);
   if (!updated) return c.json({ error: 'Agent not found' }, 404);
   return c.json(updated);
