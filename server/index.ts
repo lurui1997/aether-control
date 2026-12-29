@@ -54,7 +54,10 @@ app.post('/api/agents', async (c) => {
   if (!body.name || !body.role || !body.adapter) {
     return c.json({ error: 'name, role, and adapter are required' }, 400);
   }
-  const monthlyBudgetUsd = Number(body.monthlyBudgetUsd || 150);
+  const monthlyBudgetUsd =
+    body.monthlyBudgetUsd === undefined || body.monthlyBudgetUsd === null || body.monthlyBudgetUsd === ''
+      ? 150
+      : Number(body.monthlyBudgetUsd);
   if (!Number.isFinite(monthlyBudgetUsd) || monthlyBudgetUsd < 0) {
     return c.json({ error: 'monthlyBudgetUsd must be a finite non-negative number' }, 400);
   }
