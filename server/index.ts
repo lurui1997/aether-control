@@ -134,6 +134,18 @@ app.post('/api/tasks', async (c) => {
 
 app.patch('/api/tasks/:id', async (c) => {
   const body = await c.req.json();
+  if (
+    body && body.status !== undefined &&
+    !['backlog', 'queued', 'running', 'review', 'done'].includes(body.status)
+  ) {
+    return c.json({ error: 'invalid task status' }, 400);
+  }
+  if (
+    body && body.priority !== undefined &&
+    !['urgent', 'high', 'medium', 'low'].includes(body.priority)
+  ) {
+    return c.json({ error: 'invalid task priority' }, 400);
+  }
   const updated = store.updateTask(c.req.param('id'), body);
   if (!updated) return c.json({ error: 'Task not found' }, 404);
   return c.json(updated);
