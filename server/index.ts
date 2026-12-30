@@ -185,6 +185,14 @@ app.patch('/api/tasks/:id', async (c) => {
   ) {
     return c.json({ error: 'invalid task priority' }, 400);
   }
+  for (const field of ['title', 'description', 'assigneeId']) {
+    if (body[field] !== undefined && typeof body[field] !== 'string') {
+      return c.json({ error: field + ' must be a string' }, 400);
+    }
+  }
+  if (body.title !== undefined && body.title.trim() === '') {
+    return c.json({ error: 'title must not be blank' }, 400);
+  }
   const updated = store.updateTask(c.req.param('id'), body);
   if (!updated) return c.json({ error: 'Task not found' }, 404);
   return c.json(updated);

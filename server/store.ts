@@ -363,7 +363,15 @@ class AetherStore {
   ): Task | null {
     const task = this.state.tasks.find((t) => t.id === id);
     if (!task) return null;
-    Object.assign(task, patch, { updatedAt: new Date().toISOString() });
+    // Only editable fields may change; identity and recorded costs stay as stored.
+    const allowed = ['status', 'priority', 'assigneeId', 'title', 'description'] as const;
+    const changes: Record<string, unknown> = {};
+    for (const key of allowed) {
+      if (Object.prototype.hasOwnProperty.call(patch, key) && (patch as Record<string, unknown>)[key] !== undefined) {
+        changes[key] = (patch as Record<string, unknown>)[key];
+      }
+    }
+    Object.assign(task, changes, { updatedAt: new Date().toISOString() });
     if (patch.status) {
       this.pushActivity(
         'task',
