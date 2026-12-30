@@ -184,8 +184,8 @@ class AetherStore {
       tasksCompleted: 0,
       successRate: 100,
       systemPrompt: input.systemPrompt,
-      tools: input.tools?.length ? input.tools : ['shell.exec', 'git.worktree', 'trace.emit'],
-      mcpServers: input.mcpServers?.length ? input.mcpServers : ['github-mcp'],
+      tools: input.tools ?? ['shell.exec', 'git.worktree', 'trace.emit'],
+      mcpServers: input.mcpServers ?? ['github-mcp'],
       webhookUrl: input.webhookUrl,
       position: { x, y },
     };
