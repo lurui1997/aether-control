@@ -135,6 +135,10 @@ app.post('/api/tasks', async (c) => {
   if (!body.title || !body.assigneeId) {
     return c.json({ error: 'title and assigneeId are required' }, 400);
   }
+  const priority = body.priority == null || body.priority === '' ? 'medium' : body.priority;
+  if (!['urgent', 'high', 'medium', 'low'].includes(priority)) {
+    return c.json({ error: 'invalid task priority' }, 400);
+  }
   let estimatedCostUsd: number | undefined;
   if (body.estimatedCostUsd !== undefined && body.estimatedCostUsd !== null) {
     estimatedCostUsd = Number(body.estimatedCostUsd);
@@ -150,7 +154,7 @@ app.post('/api/tasks', async (c) => {
   const task = store.createTask({
     title: String(body.title),
     description: String(body.description || ''),
-    priority: body.priority || 'medium',
+    priority,
     assigneeId: String(body.assigneeId),
     goalId: body.goalId ? String(body.goalId) : undefined,
     tags: Array.isArray(body.tags) ? body.tags : undefined,
