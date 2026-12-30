@@ -220,6 +220,16 @@ app.post('/api/approvals/:id/resolve', async (c) => {
 // Settings & reset
 app.patch('/api/settings', async (c) => {
   const body = await c.req.json();
+  for (const field of ['organizationName', 'openaiBaseUrl', 'openaiApiKey', 'defaultModel']) {
+    if (body[field] !== undefined && typeof body[field] !== 'string') {
+      return c.json({ error: `${field} must be a string` }, 400);
+    }
+  }
+  for (const field of ['autoCircuitBreaker', 'simulationPulseEnabled']) {
+    if (body[field] !== undefined && typeof body[field] !== 'boolean') {
+      return c.json({ error: `${field} must be a boolean` }, 400);
+    }
+  }
   if (body.monthlyOrgBudgetUsd !== undefined) {
     const budget = Number(body.monthlyOrgBudgetUsd);
     if (!Number.isFinite(budget) || budget < 0) {
