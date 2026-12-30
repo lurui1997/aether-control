@@ -78,7 +78,9 @@ app.use('/api/*', async (c, next) => {
 // Agents API
 app.post('/api/agents', async (c) => {
   const body = await c.req.json();
-  if (!body.name || !body.role || !body.adapter) {
+  if (![body.name, body.role, body.adapter].every(
+    (value) => typeof value === 'string' && value.trim().length > 0
+  )) {
     return c.json({ error: 'name, role, and adapter are required' }, 400);
   }
   const monthlyBudgetUsd =
