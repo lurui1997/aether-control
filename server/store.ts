@@ -49,13 +49,25 @@ class AetherStore {
   }
 
   private persist(nextState: AetherState = this.state) {
+    let tempFile: string | undefined;
     try {
       if (!fs.existsSync(DATA_DIR)) {
         fs.mkdirSync(DATA_DIR, { recursive: true });
       }
-      fs.writeFileSync(STATE_FILE, JSON.stringify(nextState, null, 2), 'utf-8');
+      tempFile = path.join(DATA_DIR, 'aether-state.' + crypto.randomUUID() + '.tmp');
+      fs.writeFileSync(tempFile, JSON.stringify(nextState, null, 2), 'utf-8');
+      fs.renameSync(tempFile, STATE_FILE);
+      tempFile = undefined;
     } catch {
       // Non-fatal in read-only environments
+    } finally {
+      if (tempFile) {
+        try {
+          fs.unlinkSync(tempFile);
+        } catch {
+          // Ignore cleanup failures when the temporary file could not be created
+        }
+      }
     }
   }
 
