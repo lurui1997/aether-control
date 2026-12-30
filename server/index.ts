@@ -48,6 +48,33 @@ app.get('/api/stream', (c) => {
   });
 });
 
+// Reject malformed or non-object JSON before handlers mutate application state.
+app.use('/api/*', async (c, next) => {
+  const method = c.req.method;
+  const route = c.req.path.replace(/[/]+$/, '');
+  const parts = route.split('/');
+  const requiresJson =
+    (method === 'POST' && (route === '/api/agents' || route === '/api/tasks')) ||
+    (method === 'PATCH' &&
+      (route === '/api/settings' ||
+        (parts.length === 4 && parts[2] === 'agents') ||
+        (parts.length === 4 && parts[2] === 'tasks'))) ||
+    (method === 'POST' && parts.length === 5 && parts[2] === 'approvals' && parts[4] === 'resolve');
+
+  if (requiresJson) {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'Request body must be valid JSON' }, 400);
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return c.json({ error: 'Request body must be a JSON object' }, 400);
+    }
+  }
+  await next();
+});
+
 // Agents API
 app.post('/api/agents', async (c) => {
   const body = await c.req.json();
