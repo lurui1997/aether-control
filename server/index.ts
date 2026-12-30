@@ -120,6 +120,12 @@ app.patch('/api/agents/:id', async (c) => {
     }
     body.monthlyBudgetUsd = budget;
   }
+  if (
+    body.status !== undefined &&
+    !['active', 'running', 'idle', 'paused', 'throttled', 'error'].includes(body.status)
+  ) {
+    return c.json({ error: 'invalid agent status' }, 400);
+  }
   const updated = store.updateAgent(c.req.param('id'), body);
   if (!updated) return c.json({ error: 'Agent not found' }, 404);
   return c.json(updated);
