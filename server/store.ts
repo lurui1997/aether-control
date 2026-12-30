@@ -245,7 +245,24 @@ class AetherStore {
     const agent = this.state.agents.find((a) => a.id === id);
     if (!agent) return null;
 
-    Object.assign(agent, patch);
+    // Only configurable fields may change; identity and usage counters stay as stored.
+    const allowed = [
+      'status',
+      'monthlyBudgetUsd',
+      'model',
+      'adapter',
+      'systemPrompt',
+      'heartbeatSeconds',
+      'position',
+      'webhookUrl',
+    ] as const;
+    const changes: Record<string, unknown> = {};
+    for (const key of allowed) {
+      if (Object.prototype.hasOwnProperty.call(patch, key) && (patch as Record<string, unknown>)[key] !== undefined) {
+        changes[key] = (patch as Record<string, unknown>)[key];
+      }
+    }
+    Object.assign(agent, changes);
     if (patch.status === 'active') {
       agent.lastHeartbeatAt = new Date().toISOString();
     }
