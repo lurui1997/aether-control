@@ -212,7 +212,18 @@ app.post('/api/tasks/:id/run', async (c) => {
 // Time-travel fork from any span
 app.post('/api/runs/:id/fork', async (c) => {
   const runId = c.req.param('id');
-  const body = await c.req.json().catch(() => ({}));
+  const rawBody = await c.req.text();
+  let body: any = {};
+  if (rawBody.trim() !== '') {
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return c.json({ error: 'Request body must be valid JSON' }, 400);
+    }
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return c.json({ error: 'Request body must be a JSON object' }, 400);
+  }
   const existing = store.getState().runs.find((r) => r.id === runId);
   if (!existing) return c.json({ error: 'Run not found' }, 404);
 
