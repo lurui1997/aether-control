@@ -336,7 +336,10 @@ app.post('/api/approvals/:id/resolve', async (c) => {
   if (decision !== 'approved' && decision !== 'rejected') {
     return c.json({ error: 'decision must be approved or rejected' }, 400);
   }
-  const resolved = store.resolveApproval(c.req.param('id'), decision, body.note);
+  if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') {
+    return c.json({ error: 'note must be a string' }, 400);
+  }
+  const resolved = store.resolveApproval(c.req.param('id'), decision, body.note ?? undefined);
   if (!resolved) return c.json({ error: 'Approval not found or already resolved' }, 404);
   return c.json(resolved);
 });
