@@ -115,6 +115,15 @@ app.post('/api/agents', async (c) => {
   if (!Number.isFinite(monthlyBudgetUsd) || monthlyBudgetUsd < 0) {
     return c.json({ error: 'monthlyBudgetUsd must be a finite non-negative number' }, 400);
   }
+  for (const field of ['tools', 'mcpServers']) {
+    const value = body[field];
+    if (value !== undefined && (!Array.isArray(value) || !value.every((item: unknown) => typeof item === 'string'))) {
+      return c.json({ error: field + ' must be an array of strings' }, 400);
+    }
+  }
+  if (body.managerId !== undefined && body.managerId !== null && typeof body.managerId !== 'string') {
+    return c.json({ error: 'managerId must be a string or null' }, 400);
+  }
   const agent = store.createAgent({
     name: String(body.name),
     callsign: String(body.callsign || body.name.slice(0, 3).toUpperCase() + '-0' + (store.getState().agents.length + 1)),
