@@ -210,6 +210,17 @@ app.post('/api/tasks', async (c) => {
   if (!body.title || !body.assigneeId) {
     return c.json({ error: 'title and assigneeId are required' }, 400);
   }
+  for (const field of ['title', 'assigneeId', 'description']) {
+    if (body[field] !== undefined && body[field] !== null && typeof body[field] !== 'string') {
+      return c.json({ error: field + ' must be a string' }, 400);
+    }
+  }
+  if (typeof body.title === 'string' && body.title.trim() === '') {
+    return c.json({ error: 'title must not be blank' }, 400);
+  }
+  if (typeof body.assigneeId === 'string' && body.assigneeId.trim() === '') {
+    return c.json({ error: 'assigneeId must not be blank' }, 400);
+  }
   const priority = body.priority == null || body.priority === '' ? 'medium' : body.priority;
   if (!['urgent', 'high', 'medium', 'low'].includes(priority)) {
     return c.json({ error: 'invalid task priority' }, 400);
