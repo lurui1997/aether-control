@@ -126,6 +126,39 @@ app.patch('/api/agents/:id', async (c) => {
   ) {
     return c.json({ error: 'invalid agent status' }, 400);
   }
+  for (const field of ['model', 'systemPrompt', 'webhookUrl']) {
+    if (body[field] !== undefined && typeof body[field] !== 'string') {
+      return c.json({ error: field + ' must be a string' }, 400);
+    }
+  }
+  if (
+    body.adapter !== undefined &&
+    !['claude-code', 'codex', 'gemini-cli', 'openclaw', 'openai-api', 'anthropic-api', 'mcp-server', 'http-webhook'].includes(
+      body.adapter
+    )
+  ) {
+    return c.json({ error: 'invalid agent adapter' }, 400);
+  }
+  if (
+    body.heartbeatSeconds !== undefined &&
+    (typeof body.heartbeatSeconds !== 'number' || !Number.isFinite(body.heartbeatSeconds) || body.heartbeatSeconds <= 0)
+  ) {
+    return c.json({ error: 'heartbeatSeconds must be a positive finite number' }, 400);
+  }
+  if (body.position !== undefined) {
+    const position = body.position;
+    if (
+      !position ||
+      typeof position !== 'object' ||
+      Array.isArray(position) ||
+      typeof position.x !== 'number' ||
+      typeof position.y !== 'number' ||
+      !Number.isFinite(position.x) ||
+      !Number.isFinite(position.y)
+    ) {
+      return c.json({ error: 'position must contain finite x and y numbers' }, 400);
+    }
+  }
   const updated = store.updateAgent(c.req.param('id'), body);
   if (!updated) return c.json({ error: 'Agent not found' }, 404);
   return c.json(updated);
