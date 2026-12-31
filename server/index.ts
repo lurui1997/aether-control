@@ -262,14 +262,16 @@ app.patch('/api/settings', async (c) => {
     }
   }
   if (body.monthlyOrgBudgetUsd !== undefined) {
-    const budget = Number(body.monthlyOrgBudgetUsd);
+    const raw = body.monthlyOrgBudgetUsd;
+    const budget = typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '') ? Number(raw) : NaN;
     if (!Number.isFinite(budget) || budget < 0) {
       return c.json({ error: 'monthlyOrgBudgetUsd must be a finite non-negative number' }, 400);
     }
     body.monthlyOrgBudgetUsd = budget;
   }
   if (body.budgetAlertThresholdPct !== undefined) {
-    const threshold = Number(body.budgetAlertThresholdPct);
+    const raw = body.budgetAlertThresholdPct;
+    const threshold = typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '') ? Number(raw) : NaN;
     if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) {
       return c.json({ error: 'budgetAlertThresholdPct must be between 0 and 100' }, 400);
     }
