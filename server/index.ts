@@ -237,6 +237,16 @@ app.post('/api/tasks', async (c) => {
       return c.json({ error: 'estimatedCostUsd must be a finite non-negative number' }, 400);
     }
   }
+  if (
+    body.tags !== undefined &&
+    body.tags !== null &&
+    (!Array.isArray(body.tags) || !body.tags.every((tag: unknown) => typeof tag === 'string'))
+  ) {
+    return c.json({ error: 'tags must be an array of strings' }, 400);
+  }
+  if (body.goalId !== undefined && body.goalId !== null && typeof body.goalId !== 'string') {
+    return c.json({ error: 'goalId must be a string' }, 400);
+  }
   const task = store.createTask({
     title: String(body.title),
     description: String(body.description || ''),
