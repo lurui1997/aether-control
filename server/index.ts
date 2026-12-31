@@ -108,10 +108,15 @@ app.post('/api/agents', async (c) => {
       return c.json({ error: field + ' must be a string' }, 400);
     }
   }
-  const monthlyBudgetUsd =
-    body.monthlyBudgetUsd === undefined || body.monthlyBudgetUsd === null || body.monthlyBudgetUsd === ''
-      ? 150
-      : Number(body.monthlyBudgetUsd);
+  const rawBudget = body.monthlyBudgetUsd;
+  const budgetMissing =
+    rawBudget === undefined || rawBudget === null || (typeof rawBudget === 'string' && rawBudget.trim() === '');
+  // Booleans, arrays, and objects coerce to numbers (true -> 1, [] -> 0), so only numbers and numeric strings are accepted.
+  const monthlyBudgetUsd = budgetMissing
+    ? 150
+    : typeof rawBudget === 'number' || typeof rawBudget === 'string'
+      ? Number(rawBudget)
+      : NaN;
   if (!Number.isFinite(monthlyBudgetUsd) || monthlyBudgetUsd < 0) {
     return c.json({ error: 'monthlyBudgetUsd must be a finite non-negative number' }, 400);
   }
