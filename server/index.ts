@@ -83,6 +83,31 @@ app.post('/api/agents', async (c) => {
   )) {
     return c.json({ error: 'name, role, and adapter are required' }, 400);
   }
+  if (
+    ![
+      'claude-code',
+      'codex',
+      'gemini-cli',
+      'openclaw',
+      'openai-api',
+      'anthropic-api',
+      'mcp-server',
+      'http-webhook',
+    ].includes(body.adapter)
+  ) {
+    return c.json({ error: 'invalid agent adapter' }, 400);
+  }
+  if (
+    body.department !== undefined &&
+    !['Executive', 'Architecture', 'Engineering', 'Research', 'Quality', 'Operations'].includes(body.department)
+  ) {
+    return c.json({ error: 'invalid agent department' }, 400);
+  }
+  for (const field of ['callsign', 'model', 'systemPrompt', 'webhookUrl']) {
+    if (body[field] !== undefined && body[field] !== null && typeof body[field] !== 'string') {
+      return c.json({ error: field + ' must be a string' }, 400);
+    }
+  }
   const monthlyBudgetUsd =
     body.monthlyBudgetUsd === undefined || body.monthlyBudgetUsd === null || body.monthlyBudgetUsd === ''
       ? 150
